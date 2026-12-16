@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../MusicianIDV/Music.cs;../MusicianIDV/Player.cs;../MusicianIDV/Dock.cs" />
+    <PackageReference Include="Melanchall.DryWetMidi" Version="8.0.3" ExcludeAssets="build;buildTransitive" />
+    <EmbeddedResource Include="../MusicianIDV/歌声与微笑.mid" LogicalName="Sample.mid" />
+  </ItemGroup>
+</Project>

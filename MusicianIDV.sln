@@ -1,0 +1,28 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MusicianIDV", "MusicianIDV\MusicianIDV.csproj", "{5BE798F6-4F3C-4A40-8E9D-3BD2218D3E94}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Checks", "checks\Checks.csproj", "{16CBF778-9323-4602-B4C6-BF97F3671AD4}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{5BE798F6-4F3C-4A40-8E9D-3BD2218D3E94}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5BE798F6-4F3C-4A40-8E9D-3BD2218D3E94}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5BE798F6-4F3C-4A40-8E9D-3BD2218D3E94}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5BE798F6-4F3C-4A40-8E9D-3BD2218D3E94}.Release|Any CPU.Build.0 = Release|Any CPU
+		{16CBF778-9323-4602-B4C6-BF97F3671AD4}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{16CBF778-9323-4602-B4C6-BF97F3671AD4}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{16CBF778-9323-4602-B4C6-BF97F3671AD4}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{16CBF778-9323-4602-B4C6-BF97F3671AD4}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal
