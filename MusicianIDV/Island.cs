@@ -16,7 +16,7 @@ public partial class Studio
     {
         if (compact) return;
         if (busy || player is { Pause: false } || Library.IsOpen || More.IsOpen || LayoutPopup.IsOpen || Mode.IsDropDownOpen ||
-           Track.IsDropDownOpen || Targets.IsDropDownOpen || IsMouseCaptureWithin)
+           TrackPopup.IsOpen || Targets.IsDropDownOpen || IsMouseCaptureWithin)
         {
             idleSince = t; return;
         }
@@ -98,8 +98,8 @@ public partial class Studio
         if (manual) manualCompact = value;
         if (value)
         {
-            Library.IsOpen = More.IsOpen = LayoutPopup.IsOpen = false;
-            foreach (var box in new[] { Mode, Track, Shift, Accidental, Targets }) box.IsDropDownOpen = false;
+            TrackPopup.IsOpen = Library.IsOpen = More.IsOpen = LayoutPopup.IsOpen = false;
+            foreach (var box in new[] { Mode, Shift, Accidental, Targets }) box.IsDropDownOpen = false;
             bool idle = player == null;
             FileLabel.Text = idle ? "就绪" : Song.Text;
             FileLabel.ToolTip = idle ? null : Song.Text;

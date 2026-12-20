@@ -3,7 +3,7 @@ using Melanchall.DryWetMidi.Core;
 using Melanchall.DryWetMidi.Interaction;
 
 namespace MusicianIDV;
-record Tone(int Pitch, double Start, double End, int Volume, int Track, bool Drum = false);
+record Tone(int Pitch, double Start, double End, int Volume, int Track, bool Drum = false, string? TrackName = null);
 record Cue(double Time, int Pitch, int Volume);
 static class Music
 {
@@ -15,9 +15,16 @@ static class Music
         if (file.OriginalFormat == MidiFileFormat.MultiSequence) throw new InvalidDataException("不支持独立序列 MIDI，建议导出为格式 0 或 1。");
         var map = file.GetTempoMap();
         double Ms(long tick) => TimeConverter.ConvertTo<MetricTimeSpan>(tick, map).TotalMicroseconds / 1000d;
-        return file.GetTrackChunks().SelectMany((track, i) => track.GetNotes().Select(n =>
-            new Tone(n.NoteNumber, Ms(n.Time), Ms(n.Time + n.Length), n.Velocity, i + 1, n.Channel == 9))).ToArray();
+        return file.GetTrackChunks().SelectMany((track, i) =>
+        {
+            string? name = track.Events.OfType<SequenceTrackNameEvent>().FirstOrDefault()?.Text?.Trim();
+            return track.GetNotes().Select(n => new Tone(n.NoteNumber, Ms(n.Time), Ms(n.Time + n.Length),
+                n.Velocity, i + 1, n.Channel == 9, name));
+        }).ToArray();
     }
+
+    public static IEnumerable<Tone> SelectTracks(IEnumerable<Tone> notes, IReadOnlySet<int> selected, bool ignoreDrums)
+        => notes.Where(n => selected.Contains(n.Track) && (!ignoreDrums || !n.Drum));
     public static Tone[] Sample()
     {
         using var stream = typeof(Music).Assembly.GetManifestResourceStream("Sample.mid")

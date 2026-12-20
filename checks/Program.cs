@@ -3,6 +3,18 @@ void Check(bool result, string label) { if (!result) throw new Exception(label);
 var sample = Music.Sample();
 Console.WriteLine($"Sample: {sample.Length} notes, {sample.Max(n => n.End) / 1000:F1}s");
 Check(Music.Plan(sample.Where(n => !n.Drum), false, 0, true, false).Length > 0, "embedded sample");
+Tone[] mix = [new(60, 0, 600, 80, 1), new(62, 0, 900, 90, 2), new(67, 0, 400, 70, 4), new(69, 300, 700, 90, 4), new(49, 0, 100, 60, 4, true)];
+Cue[] Mix(bool full, bool ignore, params int[] tracks) =>
+    Music.Plan(Music.SelectTracks(mix, tracks.ToHashSet(), ignore), full, 0, true, false);
+foreach (bool full in new[] { false, true })
+{
+    var combined = Mix(full, true, 1, 4);
+    Check(combined.Where(c => c.Volume > 0).Select(c => c.Pitch).Order().SequenceEqual(new[] { 60, 67, 69 }), $"nonadjacent tracks {full}");
+    Check(combined.Count(c => c.Time == 0) == 2 && combined.Last().Time == 700, "chord and selected duration");
+    Check(Mix(full, false, 1, 4).Length == 8, "optional drums");
+    Check(Mix(full, false).Length == 0, "empty selection");
+    Check(Mix(full, true, 2).Length == 2, "solo");
+}
 var all = Enumerable.Range(48, 36).Select(x => new Tone(x, x * 100, x * 100 + 60, 90, 1)).ToArray();
 string Map(bool full, bool skip) => string.Concat(Music.Plan(all, full, 0, true, skip).Where(e => e.Volume > 0).Select(e => Music.Keys(full)[e.Pitch - 48]));
 Check(Map(false, true) == "ZXCVBNMASDFGHJQWERTYU", "21 keys");

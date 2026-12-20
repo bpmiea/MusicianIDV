@@ -25,7 +25,7 @@ public partial class Studio : Window
     bool busy, updating, closing, followingMinimize;
     double since = -999, previousSize, amount, nextScan, beat;
     string previousNotes = "";
-    int[] tracks = [];
+
     int lastWidth, lastHeight, lastX, lastY;
     bool Full => Mode.SelectedIndex == 1;
 
@@ -41,8 +41,9 @@ public partial class Studio : Window
         Accidental.ItemsSource = new[] { "向下取自然音", "跳过半音" }; Accidental.SelectedIndex = 0;
         Shift.ItemsSource = Enumerable.Range(-36, 73).Select(i => i.ToString("+0;-0;0")); Shift.SelectedIndex = 36;
         for (int i = 0; i < 7; i++) Bars.Children.Add(new Border { Width = 3, Margin = new Thickness(1, 0, 1, 0), Height = 8, CornerRadius = new CornerRadius(2), Background = new SolidColorBrush(Color.FromRgb(94, 81, 219)) });
+        SetupTracks();
         Tracks();
-        foreach (var box in new[] { Mode, Track, Accidental, Shift }) box.SelectionChanged += (_, _) => Refresh();
+        foreach (var box in new[] { Mode, Accidental, Shift }) box.SelectionChanged += (_, _) => Refresh();
         Fold.Click += (_, _) => Refresh(); Drums.Click += (_, _) => Refresh();
         Speed.ValueChanged += (_, _) => Timing();
         Map.Click += (_, _) => LayoutPopup.IsOpen = true;
@@ -139,13 +140,6 @@ public partial class Studio : Window
         if (target == null) Targets.SelectedIndex = 0; else Targets.SelectedItem = target;
         updating = false; Refresh();
     }
-    void Tracks()
-    {
-        updating = true;
-        tracks = song.Select(n => n.Track).Distinct().ToArray();
-        Track.ItemsSource = new[] { "全部音轨" }.Concat(tracks.Select(i => $"音轨 {i}")).ToArray(); Track.SelectedIndex = 0;
-        updating = false;
-    }
     async void LoadSong(string? path = null)
     {
         if (busy || player != null) return;
@@ -168,14 +162,14 @@ public partial class Studio : Window
     }
     void Refresh()
     {
-        if (updating || Track.SelectedIndex < 0) return;
-        int t = Track.SelectedIndex == 0 ? 0 : tracks[Track.SelectedIndex - 1];
+        if (updating) return;
+        var selected = trackBoxes.Where(pair => pair.Value.IsChecked == true).Select(pair => pair.Key).ToHashSet();
         Accidental.IsEnabled = !Full;
-        plan = Music.Plan(song.Where(n => (t == 0 || n.Track == t) && (!n.Drum || Drums.IsChecked != true)), Full, Shift.SelectedIndex - 36, Fold.IsChecked == true, Accidental.SelectedIndex == 1);
-        Stats.Text = $"{tracks.Length} 条音轨    /    {song.Length} 个音符    /    可演奏 {plan.Length / 2} 个";
+        plan = Music.Plan(Music.SelectTracks(song, selected, Drums.IsChecked == true), Full, Shift.SelectedIndex - 36, Fold.IsChecked == true, Accidental.SelectedIndex == 1);
+        UpdateTrackSummary(selected);
         Play.IsEnabled = Dock.Valid(target) && plan.Length > 0;
         Listen.IsEnabled = plan.Length > 0;
-        Status.Text = plan.Length == 0 ? "无可演奏音符" : target == null ? "未检测到游戏，请选择窗口" : "F9 开始  ·  F7 暂停  ·  F8 停止";
+        Status.Text = selected.Count == 0 ? "请至少选择一条音轨" : plan.Length == 0 ? "无可演奏音符" : target == null ? "未检测到游戏，请选择窗口" : "F9 开始  ·  F7 暂停  ·  F8 停止";
         Status.ToolTip = Status.Text;
         Keys.Text = (Full ? "     1 #1  2 #2  3  4 #4  5 #5  6 #6  7" : "     1  2  3  4  5  6  7") + "\n" +
             string.Join("\n", new[] { 2, 1, 0 }.Select(i => "低中高"[i] + "   " + string.Join("  ", Music.Keys(Full).Substring(i * 12, 12).Where(c => c != ' '))));
@@ -195,7 +189,7 @@ public partial class Studio : Window
     async void Start(bool send)
     {
         if (busy || closing || player != null || plan.Length == 0) return;
-        Library.IsOpen = More.IsOpen = LayoutPopup.IsOpen = false;
+        TrackPopup.IsOpen = Library.IsOpen = More.IsOpen = LayoutPopup.IsOpen = false;
         IKeys? sink = null;
         if (send)
         {
