@@ -40,3 +40,23 @@ static class Music
         return events.OrderBy(e => e.Time).ThenBy(e => e.Volume).ToArray();
     }
 }
+record SongEntry(string Label, string? Path);
+
+static class MidiLibrary
+{
+    public static SongEntry[] Scan(string root)
+    {
+        var opts = new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            IgnoreInaccessible = true,
+            AttributesToSkip = FileAttributes.ReparsePoint
+        };
+        return Directory.EnumerateFiles(root, "*", opts)
+            .Where(p => Path.GetExtension(p).Equals(".mid", StringComparison.OrdinalIgnoreCase) ||
+                        Path.GetExtension(p).Equals(".midi", StringComparison.OrdinalIgnoreCase))
+            .Select(p => new SongEntry(Path.GetRelativePath(root, p), p))
+            .OrderBy(entry => entry.Label, StringComparer.CurrentCultureIgnoreCase)
+            .ToArray();
+    }
+}

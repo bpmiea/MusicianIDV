@@ -6,7 +6,7 @@ using System.Windows.Threading;
 namespace MusicianIDV;
 public partial class Studio
 {
-    bool compact, shiftDown, manualCompact, f7Down;
+    bool compact, shiftDown, manualCompact, f7Down, f9Down;
     double idleSince;
     Target? playTarget;
     readonly DispatcherTimer shortcut = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(12) };
@@ -15,7 +15,7 @@ public partial class Studio
     void CheckIdle(double t)
     {
         if (compact) return;
-        if (busy || player is { Pause: false } || More.IsOpen || LayoutPopup.IsOpen || Mode.IsDropDownOpen ||
+        if (busy || player is { Pause: false } || Library.IsOpen || More.IsOpen || LayoutPopup.IsOpen || Mode.IsDropDownOpen ||
            Track.IsDropDownOpen || Targets.IsDropDownOpen || IsMouseCaptureWithin)
         {
             idleSince = t; return;
@@ -31,12 +31,14 @@ public partial class Studio
         PreviewMouseMove += (_, _) => { if (amount == 0) Touch(); };
         StateChanged += (_, _) => Touch();
         shiftDown = RightShiftDown();
+        f9Down = (WindowsKeys.GetAsyncKeyState(120) & 0x8000) != 0;
         shortcut.Tick += (_, _) =>
         {
             SampleShift(RightShiftDown());
             bool f7 = (WindowsKeys.GetAsyncKeyState(118) & 0x8000) != 0;
             if (f7 && !f7Down && player != null && !Dock.IsIconic(hwnd)) TogglePause();
             f7Down = f7;
+            SampleStart((WindowsKeys.GetAsyncKeyState(120) & 0x8000) != 0);
         };
         shortcut.Start();
         Closed += (_, _) => shortcut.Stop();
@@ -50,6 +52,13 @@ public partial class Studio
         PanelStop.Click += (_, _) => Cancel();
         PauseButton.Click += (_, _) => TogglePause();
         PanelPause.Click += (_, _) => TogglePause();
+    }
+    void SampleStart(bool down)
+    {
+        if (down == f9Down) return;
+        f9Down = down;
+        if (down && !busy && player == null && !Dock.IsIconic(hwnd) && !Library.IsOpen && !More.IsOpen)
+            Start(true);
     }
     void TogglePause()
     {
@@ -89,7 +98,7 @@ public partial class Studio
         if (manual) manualCompact = value;
         if (value)
         {
-            More.IsOpen = LayoutPopup.IsOpen = false;
+            Library.IsOpen = More.IsOpen = LayoutPopup.IsOpen = false;
             foreach (var box in new[] { Mode, Track, Shift, Accidental, Targets }) box.IsDropDownOpen = false;
             bool idle = player == null;
             FileLabel.Text = idle ? "就绪" : Song.Text;

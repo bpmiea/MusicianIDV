@@ -9,7 +9,9 @@ interface IKeys
     bool NotifyOriginal(int vk);
 }
 
-sealed class WindowsKeys(Target target) : IKeys
+enum KeyMode { ScanCode, VirtualKey, Legacy, WindowMessage }
+
+sealed class WindowsKeys(Target target, KeyMode mode) : IKeys
 {
     [StructLayout(LayoutKind.Explicit, Size = 40)]
     struct Input
@@ -20,6 +22,7 @@ sealed class WindowsKeys(Target target) : IKeys
         [FieldOffset(12)] public uint Flags;
     }
     [DllImport("user32")] static extern uint SendInput(uint count, ref Input input, int size);
+    [DllImport("user32")] static extern void keybd_event(byte key, byte scan, uint flags, nuint extra);
     [DllImport("user32")] static extern uint MapVirtualKeyW(uint code, uint type);
     [DllImport("user32")] static extern bool PostMessageW(nint hwnd, int msg, nint wParam, nint lParam);
     [DllImport("user32")] public static extern nint GetForegroundWindow();
@@ -29,12 +32,31 @@ sealed class WindowsKeys(Target target) : IKeys
     public bool Send(int vk, bool up)
     {
         if (!up && (!Focused || !Dock.Valid(target))) return false;
-        Input input = new() { Type = 1, Key = (ushort)vk, Scan = Scan(vk), Flags = up ? 2u : 0u };
+        ushort scan = Scan(vk);
+        uint flags = up ? 2u : 0u;
+        switch (mode)
+        {
+            case KeyMode.WindowMessage:
+                if (!Dock.Valid(target)) return up;
+                int param = 1 | (scan << 16);
+                if (up) param |= unchecked((int)0xc0000000);
+                return PostMessageW(target.Handle, up ? 0x101 : 0x100, vk, param);
+            case KeyMode.Legacy:
+                keybd_event((byte)vk, (byte)scan, flags, 0);
+                return true;
+            case KeyMode.ScanCode:
+                if (scan == 0) return false;
+                flags |= 8; // KEYEVENTF_SCANCODE
+                vk = 0;
+                break;
+        }
+        Input input = new() { Type = 1, Key = (ushort)vk, Scan = scan, Flags = flags };
         return SendInput(1, ref input, 40) == 1;
     }
     public readonly HashSet<int> Recheck = [];
     public bool NotifyOriginal(int vk)
     {
+        if (mode == KeyMode.WindowMessage) return Send(vk, true);
         Recheck.Add(vk);
         return !Dock.Valid(target) ||
         PostMessageW(target.Handle, 0x101, vk, unchecked((int)0xc0000001) | (Scan(vk) << 16));
@@ -101,7 +123,7 @@ sealed class Player
     public volatile string State = "";
     public readonly int[] Active = new int[128];
     public static int VK(char key) => key switch { ',' => 188, '.' => 190, '/' => 191, ';' => 186, '-' => 189, '[' => 219, _ => key };
-    public string Run(Cue[] plan, string keys, double speed, IKeys? output, int countdown = 3000)
+    public string Run(Cue[] plan, string keys, double speed, IKeys? output)
     {
         var held = output == null ? null : new HeldKeys(output);
         nint midi = 0;
@@ -122,19 +144,6 @@ sealed class Player
         {
             if (output != null)
             {
-                var wait = Stopwatch.StartNew();
-                while (wait.ElapsedMilliseconds < countdown)
-                {
-                    if (Pause)
-                    {
-                        wait.Stop(); State = "已暂停";
-                        while (Pause && !Cancelled()) Thread.Sleep(5);
-                        wait.Start();
-                    }
-                    State = $"准备演奏  ·  {(countdown - wait.ElapsedMilliseconds + 999) / 1000} 秒";
-                    if (Cancelled()) return "已取消";
-                    Thread.Sleep(5);
-                }
                 if (!output.Focused) return "目标窗口不在前台，已取消";
             }
             else if (midiOutOpen(out midi, uint.MaxValue, 0, 0, 0) != 0) return "无法打开系统 MIDI 合成器";

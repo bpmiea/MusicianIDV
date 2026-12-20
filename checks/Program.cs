@@ -15,6 +15,19 @@ File.WriteAllBytes("Tempo.mid", bytes);
 var notes = Music.Read("Tempo.mid");
 Check(notes.Length == 2 && notes.All(n => n.End == 1500 && n.Track == 2), "tempo map, running status and chord");
 var events = Music.Plan(notes, true, 0, true, false);
+var folder = Directory.CreateTempSubdirectory("MusicianIDV-check-");
+try
+{
+    var sub = folder.CreateSubdirectory("nested");
+    File.WriteAllBytes(Path.Combine(folder.FullName, "song.MID"), bytes);
+    File.WriteAllBytes(Path.Combine(sub.FullName, "song.MID"), bytes);
+    File.WriteAllBytes(Path.Combine(sub.FullName, "other.mIdi"), bytes);
+    File.WriteAllBytes(Path.Combine(sub.FullName, "wrong.mid.txt"), bytes);
+    var library = MidiLibrary.Scan(folder.FullName);
+    Check(library.Length == 3 && library.Select(item => item.Label).Distinct().Count() == 3, "nested library and duplicate names");
+    Check(library.All(item => Music.Read(item.Path!).Length == 2), "library paths");
+}
+finally { folder.Delete(true); }
 var sink = new Fake();
 var ledger = new HeldKeys(sink);
 ledger.Press(65); ledger.Press(68); sink.Fail = 2; ledger.Flush();
@@ -23,7 +36,9 @@ ledger.Press(65); sink.Fail = 9; ledger.Flush();
 Check(ledger.Warning && ledger.Count == 1, "persistent error reported");
 var overlap = new Cue[] { new(0, 60, 90), new(0, 60, 91), new(8, 60, 78), new(15, 60, 0), new(20, 60, 0), new(32, 60, 0) };
 sink = new Fake();
-new Player().Run(overlap, Music.Keys(false), 1, sink, 0);
+var elapsed = System.Diagnostics.Stopwatch.StartNew();
+new Player().Run(overlap, Music.Keys(false), 1, sink);
+Check(elapsed.ElapsedMilliseconds < 1000, "no countdown");
 Check(sink.Keys.Count == 0 && sink.Tries == 2 && sink.Presses == 2, "overlap and retrigger");
 foreach (string mode in new[] { "stop", "lost", "partial" })
 {
@@ -35,13 +50,13 @@ foreach (string mode in new[] { "stop", "lost", "partial" })
         if (mode == "lost") sink.Focused = false;
         if (mode == "partial") sink.Block = true;
     };
-    var status = p.Run(events, Music.Keys(true), 1, sink, 0);
+    var status = p.Run(events, Music.Keys(true), 1, sink);
     Check(sink.Keys.Count == 0 && sink.Presses == 1 && sink.Tries == 1 && p.Active.Sum() == 0 && (mode != "lost" || sink.Posts == 1), mode);
 }
 foreach (bool resume in new[] { true, false })
 {
     var p = new Player(); var keys = new Fake();
-    var job = Task.Run(() => p.Run(events, Music.Keys(true), 1, keys, 0));
+    var job = Task.Run(() => p.Run(events, Music.Keys(true), 1, keys));
     Check(SpinWait.SpinUntil(() => p.Position >= 80, 2000), "playing");
     p.Pause = true;
     Check(SpinWait.SpinUntil(() => p.State == "已暂停", 1000) && keys.Keys.Count == 0, "pause releases chord");

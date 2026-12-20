@@ -56,7 +56,7 @@ public partial class Studio : Window
             target = Targets.SelectedItem as Target;
             Refresh();
         };
-        Open.Click += (_, _) => LoadSong();
+        SetupLibrary();
         Listen.Click += (_, _) => Start(false);
         Play.Click += (_, _) => Start(true);
         SetupIsland();
@@ -161,10 +161,10 @@ public partial class Studio : Window
             Body.IsEnabled = false; Status.Text = "解析中…";
             var notes = await Task.Run(() => Music.Read(path));
             if (notes.Length == 0) throw new Exception("没有音符");
-            song = notes; Song.Text = Path.GetFileName(path); Song.ToolTip = Song.Text; Tracks(); Refresh();
+            song = notes; Song.Text = Path.GetFileName(path); Song.ToolTip = path; Tracks(); Refresh();
         }
         catch (Exception ex) { Status.Text = "打开失败 · " + ex.Message; Status.ToolTip = Status.Text; }
-        finally { Body.IsEnabled = true; busy = false; }
+        finally { Body.IsEnabled = true; busy = false; Touch(); }
     }
     void Refresh()
     {
@@ -175,7 +175,7 @@ public partial class Studio : Window
         Stats.Text = $"{tracks.Length} 条音轨    /    {song.Length} 个音符    /    可演奏 {plan.Length / 2} 个";
         Play.IsEnabled = Dock.Valid(target) && plan.Length > 0;
         Listen.IsEnabled = plan.Length > 0;
-        Status.Text = plan.Length == 0 ? "无可演奏音符" : target == null ? "未检测到游戏，请选择窗口" : "F7 暂停 / 继续   ·   F8 停止";
+        Status.Text = plan.Length == 0 ? "无可演奏音符" : target == null ? "未检测到游戏，请选择窗口" : "F9 开始  ·  F7 暂停  ·  F8 停止";
         Status.ToolTip = Status.Text;
         Keys.Text = (Full ? "     1 #1  2 #2  3  4 #4  5 #5  6 #6  7" : "     1  2  3  4  5  6  7") + "\n" +
             string.Join("\n", new[] { 2, 1, 0 }.Select(i => "低中高"[i] + "   " + string.Join("  ", Music.Keys(Full).Substring(i * 12, 12).Where(c => c != ' '))));
@@ -194,14 +194,37 @@ public partial class Studio : Window
     }
     async void Start(bool send)
     {
-        if (busy || compact || player != null || plan.Length == 0 || amount > 0.02) return;
+        if (busy || closing || player != null || plan.Length == 0) return;
+        Library.IsOpen = More.IsOpen = LayoutPopup.IsOpen = false;
         IKeys? sink = null;
         if (send)
         {
-            if (!Dock.Valid(target)) { SelectWindow(); Status.Text = "请确认目标窗口"; return; }
+            if (!Dock.Valid(target)) { SelectWindow(); SetCompact(false, false); Status.Text = "请确认目标窗口"; return; }
             var h = target!.Handle;
             if (Dock.IsIconic(h)) Dock.ShowWindow(h, 9);
-            Dock.SetForegroundWindow(h); sink = new WindowsKeys(target);
+            if (WindowsKeys.GetForegroundWindow() != h && Dock.SetForegroundWindow(h) && WindowsKeys.GetForegroundWindow() != h)
+            {
+                // Cross-process focus changes can finish asynchronously. Start on the first confirmed foreground frame.
+                var focus = Stopwatch.StartNew();
+                busy = true;
+                Body.IsEnabled = false;
+                try
+                {
+                    while (WindowsKeys.GetForegroundWindow() != h && focus.ElapsedMilliseconds < 400)
+                    {
+                        if (closing || (WindowsKeys.GetAsyncKeyState(119) & 0x8000) != 0) return;
+                        await Task.Delay(1);
+                    }
+                }
+                finally { busy = false; Body.IsEnabled = true; }
+            }
+            if (closing || !Dock.Valid(target) || WindowsKeys.GetForegroundWindow() != h)
+            {
+                SetCompact(false, false);
+                Status.Text = "请切到目标窗口后按 F9";
+                return;
+            }
+            sink = new WindowsKeys(target, (KeyMode)Trigger.SelectedIndex);
         }
         var current = player = new Player();
         var keys = Music.Keys(Full); var tempo = Speed.Value; var score = plan;
